@@ -1,0 +1,12 @@
+# Raw data — regenerate by running the pipeline
+data/raw_meetings/
+data/*.csv
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+
+# macOS
+.DS_Store
