@@ -1,7 +1,7 @@
-# Flemish Parliament — Plenary Meeting Corpus
+# Flemish Parliament — Meeting Corpus
 
-Collects verbatim transcripts of all plenary sessions from the Vlaams Parlement
-for a given year and exports them as a flat CSV ready for text analysis.
+Collects verbatim transcripts of plenary sessions or commission meetings from
+the Vlaams Parlement and exports them as a flat CSV ready for text analysis.
 
 ## Data source
 
@@ -16,7 +16,7 @@ License: https://www.vlaamsparlement.be/dossiers/open-data
 discovery/discovery_script.py
         │
         ▼
-discovery/plenary_ids_2025.json
+discovery/meeting_ids_{MODE}.json
         │
         ▼
 fetch/fetch_meetings.py
@@ -29,7 +29,7 @@ data/raw_meetings/{id}.pdf   — verbatim transcript (Woordelijk Verslag)
 parse/parse_meetings.py
         │
         ▼
-data/plenary_meetings_2025.csv
+data/plenary_meetings_2025.csv   (or rename per dataset)
 ```
 
 ### Step 1 — Discover meeting IDs
@@ -38,10 +38,44 @@ data/plenary_meetings_2025.csv
 python discovery/discovery_script.py
 ```
 
-Calls `GET /verg/zoek/datums` with `type=plen` to get all plenary session IDs
-for 2025 in one request. Saves results to `discovery/plenary_ids_2025.json`.
+Calls `GET /verg/zoek/datums` to collect meeting IDs for the configured
+`MODE`. Results are saved to `discovery/meeting_ids_{MODE}.json`.
 
-**2025 result:** 45 plenary sessions found.
+**Switching datasets** — edit the `MODE` variable at the top of
+`discovery_script.py`:
+
+| MODE | What it collects |
+|---|---|
+| `plen_2025` | All plenary sessions, 2025 |
+| `comm_cultuur_2014_2024` | Commissie voor Cultuur, Jeugd, Sport en Media, 2014–2024 |
+
+**API constraints:**
+- Date ranges are capped at **5 years** per request. Longer periods are
+  defined as multiple segments in `SEGMENTS` and merged automatically.
+- Commission IDs change per legislature. The `SEGMENTS` config hardcodes
+  the correct ID for each period (looked up via `GET /comm/vorige`).
+
+**Commission IDs — Cultuur, Jeugd, Sport en Media:**
+
+| Legislature | Period | Commission ID |
+|---|---|---|
+| 6th | 24 Sep 2014 – 25 May 2019 | `1053503` |
+| 7th | 9 Oct 2019 – 8 Jun 2024 | `1333053` |
+| 8th | 9 Oct 2024 – present | `1832492` |
+
+**To add a new commission** — look up its ID:
+
+```bash
+python -c "
+import requests, xml.etree.ElementTree as ET
+r = requests.get('https://ws.vlpar.be/e/opendata/comm/huidige',
+                 headers={'Accept': 'application/xml;charset=UTF-8'}, timeout=60)
+for c in ET.fromstring(r.content).iter('commissie'):
+    print(c.get('id'), '|', c.findtext('titel',''))
+"
+```
+
+For historical IDs replace `/comm/huidige` with `/comm/vorige`.
 
 ### Step 2 — Fetch raw files
 
@@ -49,7 +83,7 @@ for 2025 in one request. Saves results to `discovery/plenary_ids_2025.json`.
 python fetch/fetch_meetings.py
 ```
 
-For each meeting ID, fetches two files and saves them to `data/raw_meetings/`:
+Reads the IDs file produced in Step 1. For each meeting ID, fetches:
 
 | File | API endpoint | Contains |
 |---|---|---|
@@ -59,6 +93,9 @@ For each meeting ID, fetches two files and saves them to `data/raw_meetings/`:
 The script is **resumable** — it skips IDs where both files already exist.
 A polite 1-second delay is added between requests.
 
+> To point the fetch script at a different IDs file, update `IDS_FILE`
+> at the top of `fetch/fetch_meetings.py`.
+
 ### Step 3 — Parse to CSV
 
 ```bash
@@ -66,7 +103,7 @@ python parse/parse_meetings.py
 ```
 
 Reads each XML + PDF pair and writes one row per meeting to
-`data/plenary_meetings_2025.csv`.
+`data/plenary_meetings_2025.csv` (rename as needed).
 
 ## Output CSV columns
 
@@ -82,17 +119,18 @@ Reads each XML + PDF pair and writes one row per meeting to
 ```
 micheal_project/
 ├── discovery/
-│   ├── discovery_script.py       # Step 1: find all plenary IDs
-│   └── plenary_ids_2025.json     # Output: 45 IDs for 2025
+│   ├── discovery_script.py              # Step 1: find meeting IDs
+│   ├── meeting_ids_plen_2025.json       # Plenary 2025 (45 sessions)
+│   └── meeting_ids_comm_cultuur_2014_2024.json
 ├── fetch/
-│   └── fetch_meetings.py         # Step 2: download XML + PDF per meeting
+│   └── fetch_meetings.py                # Step 2: download XML + PDF
 ├── parse/
-│   └── parse_meetings.py         # Step 3: extract fields → CSV
+│   └── parse_meetings.py                # Step 3: extract fields → CSV
 └── data/
-    ├── plenary_meetings_2025.csv  # Final output
+    ├── plenary_meetings_2025.csv         # Final output (rename per dataset)
     └── raw_meetings/
-        ├── {id}.xml               # Meeting metadata
-        └── {id}.pdf               # Verbatim transcript PDF
+        ├── {id}.xml                      # Meeting metadata
+        └── {id}.pdf                      # Verbatim transcript PDF
 ```
 
 ## Dependencies
@@ -100,12 +138,3 @@ micheal_project/
 ```bash
 pip install requests pdfplumber tqdm
 ```
-
-## Notes
-
-- The API date format is `ddMMyyyy` (e.g. `01012025`).
-- To collect a different year, change the date range in `discovery_script.py`
-  and update the output filenames accordingly.
-- Some recent sessions may not have a PDF yet (`plenairehandelingen` empty in XML);
-  those rows fall back to the meeting description (`omschrijving`) as content.
-- The API allows date ranges up to 5 years in a single request.

@@ -8,7 +8,7 @@ from urllib3.util.retry import Retry
 from tqdm import tqdm
 
 BASE_URL = "https://ws.vlpar.be/e/opendata"
-IDS_FILE = Path(__file__).parent.parent / "discovery" / "plenary_ids_2025.json"
+IDS_FILE = Path(__file__).parent.parent / "discovery" / "meeting_ids_comm_cultuur_2014_2024.json"
 OUTPUT_DIR = Path(__file__).parent.parent / "data" / "raw_meetings"
 DELAY_SECONDS = 1  # polite delay between requests
 
@@ -35,9 +35,16 @@ def fetch_xml(session, url):
 
 
 def pdf_url_from_xml(xml_bytes):
-    """Extract the handelingen PDF URL from a meeting XML."""
+    """Extract the transcript PDF URL from a meeting XML.
+
+    Plenary sessions use <plenairehandelingen>; commission meetings use
+    <commissiehandelingen> — check both so the same script handles either type.
+    """
     root = ET.fromstring(xml_bytes)
-    return root.findtext(".//plenairehandelingen/pdffilewebpath")
+    return (
+        root.findtext(".//plenairehandelingen/pdffilewebpath")
+        or root.findtext(".//commissiehandelingen/pdffilewebpath")
+    )
 
 
 def fetch_all_meetings():

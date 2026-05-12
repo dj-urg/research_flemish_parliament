@@ -3,6 +3,7 @@ import re
 import pdfplumber
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from tqdm import tqdm
 
 RAW_DIR = Path(__file__).parent.parent / "data" / "raw_meetings"
 OUTPUT_CSV = Path(__file__).parent.parent / "data" / "plenary_meetings_2025.csv"
@@ -63,11 +64,11 @@ def parse_all():
 
     rows = []
     errors = []
-    for xml_path in xml_files:
+    for xml_path in tqdm(xml_files, desc="Parsing meetings", unit="meeting"):
         try:
             rows.append(parse_meeting(xml_path))
         except Exception as e:
-            print(f"  ERROR {xml_path.name}: {e}")
+            tqdm.write(f"  ERROR {xml_path.name}: {e}")
             errors.append(xml_path.name)
 
     OUTPUT_CSV.parent.mkdir(parents=True, exist_ok=True)
